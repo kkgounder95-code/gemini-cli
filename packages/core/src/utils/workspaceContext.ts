@@ -120,14 +120,14 @@ export class WorkspaceContext {
    */
   addReadOnlyPath(pathToAdd: string): void {
     try {
-      // Check if it exists
-      if (!fs.existsSync(pathToAdd)) {
-        return;
-      }
-      // Resolve symlinks
+      // Resolve symlinks. This will throw ENOENT if it does not exist.
       const resolved = fs.realpathSync(path.resolve(this.targetDir, pathToAdd));
       this.readOnlyPaths.add(resolved);
     } catch (e) {
+      // Ignore if file doesn't exist to match previous fs.existsSync behavior
+      if (typeof e === 'object' && e !== null && 'code' in e && (e as NodeJS.ErrnoException).code === 'ENOENT') {
+        return;
+      }
       debugLogger.warn(`Failed to add read-only path ${pathToAdd}:`, e);
     }
   }
