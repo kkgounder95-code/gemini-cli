@@ -2035,6 +2035,7 @@ describe('GeminiChat', () => {
     expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(2);
 
     // 10. FIX: Fully consume the second stream to ensure recordHistory is called.
+    await secondStreamIterator.next(); // Consume the chunk
     await secondStreamIterator.next(); // This finishes the iterator.
 
     // 11. Final check on history.
