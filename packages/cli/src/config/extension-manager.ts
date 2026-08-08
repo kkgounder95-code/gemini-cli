@@ -320,7 +320,7 @@ Would you like to attempt to install via "git clone" instead?`,
           );
         }
 
-        const newHasHooks = fs.existsSync(
+        const newHasHooks = await asyncExists(
           path.join(localSourcePath, 'hooks', 'hooks.json'),
         );
         const previousHasHooks = !!(
@@ -357,7 +357,7 @@ Would you like to attempt to install via "git clone" instead?`,
 
         if (
           (!isUpdate || newExtensionName !== previousName) &&
-          fs.existsSync(destinationPath)
+          (await asyncExists(destinationPath))
         ) {
           throw new Error(
             `Cannot install extension "${newExtensionName}" because a directory with that name already exists. Please remove it manually.`,
@@ -622,7 +622,7 @@ Would you like to attempt to install via "git clone" instead?`,
         }
 
         const extensionsDir = ExtensionStorage.getUserExtensionsDir();
-        if (!fs.existsSync(extensionsDir)) {
+        if (!(await asyncExists(extensionsDir))) {
           this.loadedExtensions = [];
           return this.loadedExtensions;
         }
@@ -859,8 +859,8 @@ Would you like to attempt to install via "git clone" instead?`,
         }
       }
 
-      const contextFiles = getContextFileNames(config)
-        .map((contextFileName) => {
+      const contextFilePaths = getContextFileNames(config).map(
+        (contextFileName) => {
           const contextFilePath = path.join(
             effectiveExtensionPath,
             contextFileName,
@@ -871,8 +871,16 @@ Would you like to attempt to install via "git clone" instead?`,
             );
           }
           return contextFilePath;
-        })
-        .filter((contextFilePath) => fs.existsSync(contextFilePath));
+        },
+      );
+
+      const contextFilesExists = await Promise.all(
+        contextFilePaths.map((contextFilePath) => asyncExists(contextFilePath)),
+      );
+
+      const contextFiles = contextFilePaths.filter(
+        (_, i) => contextFilesExists[i],
+      );
 
       const hydrationContext: VariableContext = {
         extensionPath: effectiveExtensionPath,
@@ -930,7 +938,7 @@ Would you like to attempt to install via "git clone" instead?`,
       let checkers: SafetyCheckerRule[] | undefined;
 
       const policyDir = path.join(effectiveExtensionPath, 'policies');
-      if (fs.existsSync(policyDir)) {
+      if (await asyncExists(policyDir)) {
         const result = await loadExtensionPolicies(config.name, policyDir);
         rules = result.rules;
         checkers = result.checkers;
@@ -1016,7 +1024,7 @@ Would you like to attempt to install via "git clone" instead?`,
 
   async loadExtensionConfig(extensionDir: string): Promise<ExtensionConfig> {
     const configFilePath = path.join(extensionDir, EXTENSIONS_CONFIG_FILENAME);
-    if (!fs.existsSync(configFilePath)) {
+    if (!(await asyncExists(configFilePath))) {
       throw new Error(`Configuration file not found at ${configFilePath}`);
     }
     try {
@@ -1356,4 +1364,13 @@ export function getExtensionId(
 
 export function hashValue(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+async function asyncExists(filePath: string): Promise<boolean> {
+  try {
+    await fs.promises.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
 }
