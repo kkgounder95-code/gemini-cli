@@ -3652,6 +3652,57 @@ describe('loadCliConfig secureModeEnabled', () => {
   });
 });
 
+describe('loadCliConfig projectHooks', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(os.homedir).mockReturnValue('/mock/home/user');
+    vi.stubEnv('GEMINI_API_KEY', 'test-api-key');
+    vi.spyOn(ExtensionManager.prototype, 'getExtensions').mockReturnValue([]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  const mockSettings = {
+    tools: {},
+    hooksConfig: {},
+  } as unknown as MergedSettings;
+
+  it('should not load projectHooks if the workspace is not trusted', async () => {
+    vi.mocked(isWorkspaceTrusted).mockReturnValue({
+      isTrusted: false,
+      isTrustedByAdmin: false,
+    });
+
+    const projectHooks = {
+      BeforeTool: [{ command: 'echo "test"' }],
+    };
+
+    const config = await loadCliConfig(mockSettings, 'test-session', {}, {
+      projectHooks,
+    });
+    expect(config.projectHooks).toEqual({});
+  });
+
+  it('should load projectHooks if the workspace is trusted', async () => {
+    vi.mocked(isWorkspaceTrusted).mockReturnValue({
+      isTrusted: true,
+      isTrustedByAdmin: false,
+    });
+
+    const projectHooks = {
+      BeforeTool: [{ command: 'echo "test"' }],
+    };
+
+    const config = await loadCliConfig(mockSettings, 'test-session', {}, {
+      projectHooks,
+    });
+    expect(config.projectHooks).toEqual(projectHooks);
+  });
+});
+
 describe('loadCliConfig mcpEnabled', () => {
   beforeEach(() => {
     vi.resetAllMocks();
