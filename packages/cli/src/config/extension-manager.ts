@@ -82,6 +82,16 @@ import {
 } from './extensions/extensionSettings.js';
 import type { EventEmitter } from 'node:stream';
 import { themeManager } from '../ui/themes/theme-manager.js';
+import { getContextFileNames } from './extensions/context.js';
+
+async function existsAsync(filePath: string): Promise<boolean> {
+  try {
+    await fs.promises.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
 import { getFormattedSettingValue } from '../commands/extensions/utils.js';
 
 interface ExtensionManagerParams {
@@ -320,7 +330,7 @@ Would you like to attempt to install via "git clone" instead?`,
           );
         }
 
-        const newHasHooks = fs.existsSync(
+        const newHasHooks = await existsAsync(
           path.join(localSourcePath, 'hooks', 'hooks.json'),
         );
         const previousHasHooks = !!(
@@ -357,7 +367,7 @@ Would you like to attempt to install via "git clone" instead?`,
 
         if (
           (!isUpdate || newExtensionName !== previousName) &&
-          fs.existsSync(destinationPath)
+          (await existsAsync(destinationPath))
         ) {
           throw new Error(
             `Cannot install extension "${newExtensionName}" because a directory with that name already exists. Please remove it manually.`,
@@ -622,7 +632,7 @@ Would you like to attempt to install via "git clone" instead?`,
         }
 
         const extensionsDir = ExtensionStorage.getUserExtensionsDir();
-        if (!fs.existsSync(extensionsDir)) {
+        if (!(await existsAsync(extensionsDir))) {
           this.loadedExtensions = [];
           return this.loadedExtensions;
         }
@@ -859,20 +869,23 @@ Would you like to attempt to install via "git clone" instead?`,
         }
       }
 
-      const contextFiles = getContextFileNames(config)
-        .map((contextFileName) => {
-          const contextFilePath = path.join(
-            effectiveExtensionPath,
-            contextFileName,
+      let contextFiles = getContextFileNames(config).map((contextFileName) => {
+        const contextFilePath = path.join(
+          effectiveExtensionPath,
+          contextFileName,
+        );
+        if (!isSubpath(effectiveExtensionPath, contextFilePath)) {
+          throw new Error(
+            `Invalid context file path: "${contextFileName}". Context files must be within the extension directory.`,
           );
-          if (!isSubpath(effectiveExtensionPath, contextFilePath)) {
-            throw new Error(
-              `Invalid context file path: "${contextFileName}". Context files must be within the extension directory.`,
-            );
-          }
-          return contextFilePath;
-        })
-        .filter((contextFilePath) => fs.existsSync(contextFilePath));
+        }
+        return contextFilePath;
+      });
+
+      const existingFlags = await Promise.all(
+        contextFiles.map((file) => existsAsync(file)),
+      );
+      contextFiles = contextFiles.filter((_, idx) => existingFlags[idx]);
 
       const hydrationContext: VariableContext = {
         extensionPath: effectiveExtensionPath,
@@ -930,7 +943,7 @@ Would you like to attempt to install via "git clone" instead?`,
       let checkers: SafetyCheckerRule[] | undefined;
 
       const policyDir = path.join(effectiveExtensionPath, 'policies');
-      if (fs.existsSync(policyDir)) {
+      if (await existsAsync(policyDir)) {
         const result = await loadExtensionPolicies(config.name, policyDir);
         rules = result.rules;
         checkers = result.checkers;
@@ -1016,7 +1029,7 @@ Would you like to attempt to install via "git clone" instead?`,
 
   async loadExtensionConfig(extensionDir: string): Promise<ExtensionConfig> {
     const configFilePath = path.join(extensionDir, EXTENSIONS_CONFIG_FILENAME);
-    if (!fs.existsSync(configFilePath)) {
+    if (!(await existsAsync(configFilePath))) {
       throw new Error(`Configuration file not found at ${configFilePath}`);
     }
     try {
