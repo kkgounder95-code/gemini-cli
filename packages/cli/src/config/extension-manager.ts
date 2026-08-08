@@ -1016,9 +1016,6 @@ Would you like to attempt to install via "git clone" instead?`,
 
   async loadExtensionConfig(extensionDir: string): Promise<ExtensionConfig> {
     const configFilePath = path.join(extensionDir, EXTENSIONS_CONFIG_FILENAME);
-    if (!fs.existsSync(configFilePath)) {
-      throw new Error(`Configuration file not found at ${configFilePath}`);
-    }
     try {
       const configContent = await fs.promises.readFile(configFilePath, 'utf-8');
       // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -1043,6 +1040,9 @@ Would you like to attempt to install via "git clone" instead?`,
       validateName(config.name);
       return config;
     } catch (e) {
+      if (e instanceof Error && 'code' in e && e.code === 'ENOENT') {
+        throw new Error(`Configuration file not found at ${configFilePath}`);
+      }
       throw new Error(
         `Failed to load extension config from ${configFilePath}: ${getErrorMessage(
           e,
