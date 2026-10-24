@@ -41,6 +41,21 @@ describe('tool()', () => {
 
     expect(definition.sendErrorsToModel).toBe(true);
   });
+
+  it('includes the provided action function', async () => {
+    const action = async (params: { foo: string }) => `result: ${params.foo}`;
+    const definition = tool(
+      {
+        name: 'testTool',
+        description: 'A test tool',
+        inputSchema: z.object({ foo: z.string() }),
+      },
+      action,
+    );
+
+    expect(definition.action).toBeDefined();
+    expect(await definition.action({ foo: 'bar' })).toBe('result: bar');
+  });
 });
 
 describe('SdkTool Execution', () => {
